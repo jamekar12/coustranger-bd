@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CouStranger.bd</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0f6b4a">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+:root{--green:#0f6b4a;--red:#e0334c;--bg:#eef3f0;--panel:#fff;--text:#14211b;--muted:#66756d;--them:#e3e9e5;--line:#d5ded9}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1310;--panel:#141d19;--text:#e8f0ec;--muted:#8a9a91;--them:#222e28;--line:#26332d;--green:#2fa77a}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Segoe UI","Nirmala UI",system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;justify-content:center}
+.app{width:100%;max-width:560px;height:100%;display:flex;flex-direction:column;background:var(--panel);border-inline:1px solid var(--line)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:1.2rem;margin:0;font-weight:700}
+h1 i{display:inline-block;width:.55em;height:.55em;border-radius:50%;background:var(--red);margin-right:6px}
+h1 span{color:var(--green)}
+#online{font-size:.8rem;color:var(--muted)}
+#online::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#2fc16f;margin-right:6px}
+#status{padding:8px 16px;font-size:.85rem;color:var(--muted);border-bottom:1px solid var(--line);min-height:36px}
+#msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.b{max-width:78%;padding:8px 13px;border-radius:18px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.me{align-self:flex-end;background:var(--green);color:#fff;border-bottom-right-radius:5px}
+.them{align-self:flex-start;background:var(--them);border-bottom-left-radius:5px}
+.sys{align-self:center;color:var(--muted);font-size:.8rem;text-align:center;padding:6px 0}
+#typing{height:20px;padding:0 18px;font-size:.78rem;color:var(--muted)}
+form{display:flex;gap:8px;padding:10px 12px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+input{flex:1;padding:11px 15px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;min-width:0}
+input:focus,button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+button{font:inherit;border:0;border-radius:22px;padding:10px 16px;cursor:pointer;background:var(--green);color:#fff;font-weight:600}
+button.ghost{background:var(--them);color:var(--text)}
+button:disabled{opacity:.45;cursor:not-allowed}
+#bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+#bar button{flex:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1><i></i>CouStranger<span>.bd</span></h1><div id="online">connecting…</div></header>
+  <div id="status">Press “Start chat” to meet a random student.</div>
+  <div id="msgs"></div>
+  <div id="typing"></div>
+  <form id="form" autocomplete="off">
+    <input id="text" maxlength="500" placeholder="Type a message…" disabled>
+    <button id="send" disabled>Send</button>
+  </form>
+  <div id="bar">
+    <button id="main" type="button">Start chat</button>
+    <button id="stop" type="button" class="ghost" disabled>Stop</button>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const $ = (id) => document.getElementById(id);
+const msgs = $('msgs'), text = $('text'), send = $('send'), main = $('main'), stop = $('stop');
+let state = 'idle', typingTimer;
+
+function add(cls, t){
+  const d = document.createElement('div');
+  d.className = cls; d.textContent = t;
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+}
+function setState(s, status){
+  state = s;
+  $('status').textContent = status;
+  const chat = s === 'chat';
+  text.disabled = send.disabled = !chat;
+  stop.disabled = s === 'idle';
+  main.textContent = s === 'idle' ? 'Start chat' : 'Next stranger';
+  $('typing').textContent = '';
+  if (chat) text.focus();
+}
+function find(){
+  msgs.innerHTML = '';
+  socket.emit('find');
+  setState('searching', 'Looking for someone…');
+}
+
+main.onclick = find;
+stop.onclick = () => {
+  socket.emit('leave');
+  add('sys', 'You ended the chat.');
+  setState('idle', 'Press “Start chat” to meet a random student.');
+};
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  const t = text.value.trim();
+  if (!t || state !== 'chat') return;
+  socket.emit('message', t);
+  add('b me', t);
+  text.value = '';
+  socket.emit('typing', false);
+};
+text.oninput = () => {
+  socket.emit('typing', true);
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => socket.emit('typing', false), 1500);
+};
+
+socket.on('stats', (s) => $('online').textContent = s.online + ' online, ' + s.chatting + ' chatting');
+socket.on('searching', () => setState('searching', 'Looking for someone…'));
+socket.on('matched', () => {
+  msgs.innerHTML = '';
+  setState('chat', 'Connected to a stranger. Say hi!');
+  add('sys', 'You are now chatting with a stranger. Be kind.');
+});
+socket.on('message', (t) => { add('b them', t); $('typing').textContent = ''; });
+socket.on('typing', (on) => $('typing').textContent = on ? 'Stranger is typing…' : '');
+socket.on('partner-left', () => {
+  add('sys', 'The stranger has left.');
+  setState('idle', 'Chat ended. Press “Start chat” for someone new.');
+});
+socket.on('disconnect', () => setState('idle', 'Connection lost. Reconnecting…'));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+</script>
+</body>
+</html>

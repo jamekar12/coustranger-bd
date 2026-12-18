@@ -1,0 +1,8 @@
+{
+  "name": "coustranger-bd",
+  "version": "1.0.0",
+  "description": "Anonymous 1-to-1 stranger chat for CoU students",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.19.2", "socket.io": "^4.7.5" }
+}
